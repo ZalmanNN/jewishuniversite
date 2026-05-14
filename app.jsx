@@ -8,18 +8,93 @@ const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "showTestimonials": true
 }/*EDITMODE-END*/;
 
+const DESIGN_DIRECTIONS = [
+  {
+    id: 'classic',
+    name: 'Классика',
+    tone: 'Академично',
+    description: 'Солидный университетский стиль',
+  },
+  {
+    id: 'modern',
+    name: 'Модерн',
+    tone: 'Технологично',
+    description: 'Лёгкая современная подача',
+  },
+  {
+    id: 'editorial',
+    name: 'Журнал',
+    tone: 'Редакционно',
+    description: 'Выразительная журнальная верстка',
+  },
+];
+
+function DesignSwitcher({ value, onChange }) {
+  return (
+    <section className="design-switcher" aria-label="Выбор дизайна сайта">
+      <div className="design-switcher__intro">
+        <span className="design-switcher__kicker">Варианты дизайна</span>
+        <strong>Выберите версию</strong>
+      </div>
+      <div className="design-switcher__options" role="radiogroup" aria-label="Варианты дизайна">
+        {DESIGN_DIRECTIONS.map((item) => {
+          const active = value === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`design-option ${active ? 'active' : ''}`}
+              aria-pressed={active}
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(item.id)}
+            >
+              <span className={`design-option__preview design-option__preview--${item.id}`} aria-hidden="true">
+                <i></i><i></i><i></i>
+              </span>
+              <span className="design-option__copy">
+                <span className="design-option__name">{item.name}</span>
+                <span className="design-option__tone">{item.tone}</span>
+                <span className="design-option__desc">{item.description}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function App() {
   const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
   const [route, go] = useRoute();
 
-  // Allow direction override via URL ?dir=modern (for screenshotting / sharing)
+  const setDirection = React.useCallback((direction, opts = {}) => {
+    if (!['classic', 'modern', 'editorial'].includes(direction)) return;
+    setTweak('direction', direction);
+    try { localStorage.setItem('jewishuniversite.designDirection', direction); } catch (e) {}
+
+    if (opts.updateUrl === false) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('dir', direction);
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [setTweak]);
+
+  // Allow direction override via URL ?dir=modern and remember client choice.
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const d = params.get('dir');
+    let d = params.get('dir');
+    if (!d) {
+      try { d = localStorage.getItem('jewishuniversite.designDirection'); } catch (e) {}
+    }
     if (d && ['classic', 'modern', 'editorial'].includes(d) && d !== t.direction) {
-      setTweak('direction', d);
+      setDirection(d, { updateUrl: !!params.get('dir') });
     }
   }, []);
+
+  React.useEffect(() => {
+    try { localStorage.setItem('jewishuniversite.designDirection', t.direction); } catch (e) {}
+  }, [t.direction]);
 
   // Apply direction to document root
   React.useEffect(() => {
@@ -28,9 +103,9 @@ function App() {
 
   // Expose helpers for inspection / screenshotting
   React.useEffect(() => {
-    window.__setDirection = (d) => setTweak('direction', d);
+    window.__setDirection = (d) => setDirection(d);
     window.__goto = (path) => { window.location.hash = path; };
-  }, [setTweak]);
+  }, [setDirection]);
 
   // Apply custom CSS variables for primary/gold overrides
   React.useEffect(() => {
@@ -81,6 +156,7 @@ function App() {
       <Header route={route} />
       {page}
       <Footer />
+      <DesignSwitcher value={t.direction} onChange={setDirection} />
       <TweaksPanel title="Tweaks · Направления">
         <TweakSection label="Направление дизайна" />
         <TweakRadio
